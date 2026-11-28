@@ -44,7 +44,8 @@ const getCategoriaLND = (stagione, annataStr) => {
   const { durataTotale } = getDurataPartita(stagione, annataStr);
 
   let categoria = `Annata ${annataStr}`;
-  if (eta === 18) categoria = `Under 19 (${annataStr})`;
+  if (eta === 20) categoria = `Terza Categoria / Under 21 (${annataStr})`;
+  else if (eta === 18) categoria = `Under 19 (${annataStr})`;
   else if (eta === 17) categoria = `Under 18 (${annataStr})`;
   else if (eta === 16) categoria = `Under 17 (${annataStr})`;
   else if (eta === 15) categoria = `Under 16 (${annataStr})`;
@@ -1186,6 +1187,7 @@ export default function App() {
                 {(() => {
                   const annoBase = parseInt(stagioneSelezionata.split('/')[0], 10);
                   const annateComuni = [
+                    annoBase - 20,
                     annoBase - 18,
                     annoBase - 17,
                     annoBase - 16,
