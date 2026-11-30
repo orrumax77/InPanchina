@@ -445,7 +445,7 @@ export async function salvaBozzaKeepalive(societaId, partitaInfo, campionato, an
 }
 
 export async function syncStatoPartitaSuDb(partitaId, dati) {
-  if (!partitaId || !dati) return;
+  if (!partitaId || !dati) return { success: false };
 
   const payload = {
     gol_casa: dati.golCasa ?? 0,
@@ -461,6 +461,15 @@ export async function syncStatoPartitaSuDb(partitaId, dati) {
     updated_at: new Date().toISOString()
   };
 
+  // Recupero per frazione: lo scriviamo SOLO se il chiamante lo fornisce,
+  // così una chiamata "parziale" non azzera mai il valore già salvato.
+  if (dati.recuperoPrimoTempo !== undefined) {
+    payload.recupero_primo_tempo = Number(dati.recuperoPrimoTempo) || 0;
+  }
+  if (dati.recuperoSecondoTempo !== undefined) {
+    payload.recupero_secondo_tempo = Number(dati.recuperoSecondoTempo) || 0;
+  }
+
   const { error } = await supabase
     .from('partite')
     .update(payload)
@@ -468,7 +477,9 @@ export async function syncStatoPartitaSuDb(partitaId, dati) {
 
   if (error) {
     console.error('Errore syncStatoPartitaSuDb:', error);
+    return { success: false, error };
   }
+  return { success: true };
 }
 
 export async function registraEventoCloud(partitaId, evento, campionato, annata) {
@@ -826,6 +837,8 @@ export async function archiviaPartitaEResettaLive(societaId, livePartitaId, part
       in_esecuzione: false,
       avviato_alle: null,
       recupero: 0,
+      recupero_primo_tempo: 0,    // nuovo: azzera anche il recupero per frazione
+      recupero_secondo_tempo: 0,  // nuovo
       minuto_corrente: 1,
       slot_usati: 0,
       cambi_effettuati: 0,
@@ -833,7 +846,7 @@ export async function archiviaPartitaEResettaLive(societaId, livePartitaId, part
       data_gara: new Date().toISOString().split('T')[0],
       updated_at: new Date().toISOString()
     };
-
+    
     const { error: errReset } = await supabase
       .from('partite')
       .update(resetPartita)
@@ -1040,13 +1053,17 @@ export async function loginSistema(username, password, campionatoSelezionato, an
 export const loginDirigente = loginSistema;
 
 export async function adminCreaSquadra({ codice, nome, indirizzoCampo, logoUrl }) {
-  const societaId = codice.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  const codicePulito = (codice || '').trim();
+  // Il trim evita id che iniziano con "-" per uno spazio digitato per errore
+  const societaId = codicePulito.toLowerCase().replace(/[^a-z0-9]/g, '-');
   const dataScadenza = new Date();
   dataScadenza.setDate(dataScadenza.getDate() + 30);
 
-  const { data, error } = await supabase.from('societa').upsert({
+  // insert (e non upsert): se la società esiste già NON va mai sovrascritta,
+  // perché rosa_base e staff_base verrebbero azzerati e la prova ripartirebbe.
+  const { data, error } = await supabase.from('societa').insert({
     id: societaId,
-    codice_societa: codice.trim().toUpperCase(),
+    codice_societa: codicePulito.toUpperCase(),
     nome: nome.trim().toUpperCase(),
     indirizzo_campo: (indirizzoCampo || '').trim().toUpperCase(),
     logo_url: logoUrl || '',
@@ -1056,7 +1073,13 @@ export async function adminCreaSquadra({ codice, nome, indirizzoCampo, logoUrl }
     rosa_base: {}
   }).select().single();
 
-  if (error) throw error;
+  if (error) {
+    // 23505 = violazione di unicità (id o codice_societa già presenti)
+    if (error.code === '23505') {
+      throw new Error(`Esiste già una società con codice "${codicePulito.toUpperCase()}" (o troppo simile).`);
+    }
+    throw error;
+  }
 
   await registraLog({
     societaId: data.id,
