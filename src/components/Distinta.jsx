@@ -7,7 +7,7 @@ import {
   dbAggiungiGiocatore, 
   dbModificaGiocatore, 
   dbEliminaGiocatore,
-  salvaStaffBaseSocieta
+  salvaCriterioOrdinamentoSocieta
 } from '../services/db';
 
 export default function Distinta({ onConfermaDistinta, onAggiornaRosa, societa, partitaIniziale, rosaIniziale, campionato, annata }) {
@@ -106,25 +106,20 @@ export default function Distinta({ onConfermaDistinta, onAggiornaRosa, societa, 
     });
   };
 
-  // 🗂️ Funzione per cambiare criterio, aggiornare la vista all'istante e salvarlo sul DB
+    // 🗂️ Cambia criterio, aggiorna la vista all'istante e salva SOLO la preferenza sul DB
   const handleCambiaCriterioOrdinamento = async (e) => {
     const nuovoCriterio = e.target.value;
     setCriterioOrdinamento(nuovoCriterio);
 
-    // 🚀 Forza immediatamente il ricalcolo e l'aggiornamento della lista a schermo
+    // Ricalcolo immediato della lista a schermo
     const listaOrdinata = ordinaDistinta(giocatori, nuovoCriterio);
     setGiocatori([...listaOrdinata]);
     aggiornaRosaGlobale(listaOrdinata);
 
-    // Salva la preferenza sul Database Cloud in background senza sovrascrivere le modifiche recenti allo staff
+    // Non si riscrive più l'intero staff_base: si aggiorna solo la chiave del criterio
     if (societa?.id) {
-      const nuovoStaffBase = {
-        ...(societa.staff_base || {}),
-        ...partitaInfo,
-        criterio_ordinamento_distinta: nuovoCriterio
-      };
-      await salvaStaffBaseSocieta(societa.id, nuovoStaffBase);
-      mostraNotificaSalvataggio();
+      const res = await salvaCriterioOrdinamentoSocieta(societa.id, nuovoCriterio);
+      if (res.success) mostraNotificaSalvataggio();
     }
   };
 
