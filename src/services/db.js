@@ -619,7 +619,7 @@ export async function salvaRosaBaseSocieta(societaId, giocatori, staff, campiona
       : {};
 
     let staffMap = {};
-    const dbStaff = soc?.staff_base;   // in salvaRosaBaseSocieta: socCorrente?.staff_base
+    const dbStaff = socCorrente?.staff_base;   // in salvaRosaBaseSocieta: socCorrente?.staff_base
 
     if (dbStaff && typeof dbStaff === 'object' && !Array.isArray(dbStaff)) {
       // Formato legacy = campi staff piatti nella radice E nessuna voce per annata (es. "2026_2027_2010").
