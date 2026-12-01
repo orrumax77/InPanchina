@@ -74,6 +74,41 @@ export async function getSocieta() {
   return data || [];
 }
 
+// Aggiorna SOLO la preferenza di ordinamento, senza toccare le voci staff delle annate
+export async function salvaCriterioOrdinamentoSocieta(societaId, criterio) {
+  if (!societaId || !criterio) return { success: false };
+  try {
+    const { data: soc, error: errLettura } = await supabase
+      .from('societa')
+      .select('staff_base')
+      .eq('id', societaId)
+      .maybeSingle();
+
+    if (errLettura) {
+      console.error('Errore lettura staff_base:', errLettura);
+      return { success: false, error: errLettura };
+    }
+
+    const base = (soc?.staff_base && typeof soc.staff_base === 'object' && !Array.isArray(soc.staff_base))
+      ? soc.staff_base
+      : {};
+
+    const { error } = await supabase
+      .from('societa')
+      .update({ staff_base: { ...base, criterio_ordinamento_distinta: criterio } })
+      .eq('id', societaId);
+
+    if (error) {
+      console.error('Errore salvataggio criterio ordinamento:', error);
+      return { success: false, error };
+    }
+    return { success: true };
+  } catch (err) {
+    console.error('Errore salvaCriterioOrdinamentoSocieta:', err);
+    return { success: false, error: err };
+  }
+}
+
 export async function caricaStatoPartita(partitaId) {
   if (!partitaId) return { partita: null, eventi: [], giocatori: [] };
   try {
@@ -362,16 +397,23 @@ export async function salvaBozzaPartitaSuDb(societaId, partitaId, partitaInfo, c
       .maybeSingle();
 
     let staffMap = {};
-    const dbStaff = soc?.staff_base;
+    const dbStaff = soc?.staff_base;   // in salvaRosaBaseSocieta: socCorrente?.staff_base
 
     if (dbStaff && typeof dbStaff === 'object' && !Array.isArray(dbStaff)) {
-      if (dbStaff.allenatore !== undefined || dbStaff.dirigente !== undefined || dbStaff.squadraCasa !== undefined) {
+      // Formato legacy = campi staff piatti nella radice E nessuna voce per annata (es. "2026_2027_2010").
+      // Senza il secondo controllo, la mappa delle annate veniva scambiata per un formato vecchio
+      // e annidata dentro la voce corrente.
+      const haVociPerAnnata = Object.keys(dbStaff).some(k => /^\d{4}_\d{4}_\d{4}$/.test(k));
+      const isLegacyFlat = !haVociPerAnnata &&
+        (dbStaff.allenatore !== undefined || dbStaff.dirigente !== undefined || dbStaff.squadraCasa !== undefined);
+
+      if (isLegacyFlat) {
         staffMap[chiave] = { ...dbStaff };
       } else {
         staffMap = { ...dbStaff };
       }
     }
-
+    
     const staffEsistentePerAnnata = staffMap[chiave] || {};
 
     staffMap[chiave] = {
@@ -577,15 +619,23 @@ export async function salvaRosaBaseSocieta(societaId, giocatori, staff, campiona
       : {};
 
     let staffMap = {};
-    const dbStaff = socCorrente?.staff_base;
-    
+    const dbStaff = soc?.staff_base;   // in salvaRosaBaseSocieta: socCorrente?.staff_base
+
     if (dbStaff && typeof dbStaff === 'object' && !Array.isArray(dbStaff)) {
-      if (dbStaff.allenatore !== undefined || dbStaff.dirigente !== undefined || dbStaff.squadraCasa !== undefined) {
+      // Formato legacy = campi staff piatti nella radice E nessuna voce per annata (es. "2026_2027_2010").
+      // Senza il secondo controllo, la mappa delle annate veniva scambiata per un formato vecchio
+      // e annidata dentro la voce corrente.
+      const haVociPerAnnata = Object.keys(dbStaff).some(k => /^\d{4}_\d{4}_\d{4}$/.test(k));
+      const isLegacyFlat = !haVociPerAnnata &&
+        (dbStaff.allenatore !== undefined || dbStaff.dirigente !== undefined || dbStaff.squadraCasa !== undefined);
+
+      if (isLegacyFlat) {
         staffMap[chiave] = { ...dbStaff };
       } else {
         staffMap = { ...dbStaff };
       }
     }
+    
 
     const payload = {};
 
